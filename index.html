@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#10111d" />
+    <meta
+      name="description"
+      content="Play Super Housie online with friends. Join your room, follow live number calls, and let winners be verified automatically."
+    />
+    <title>Super Housie — Play together</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./config.js"></script>
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div class="page-glow page-glow-one"></div>
+    <div class="page-glow page-glow-two"></div>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Super Housie home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>SUPER <b>HOUSIE</b></span>
+      </a>
+      <button class="admin-link" id="admin-entry" type="button">Admin login</button>
+    </header>
+    <main id="app" class="app-shell" aria-live="polite">
+      <section class="loading-card">
+        <span class="spinner" aria-hidden="true"></span>
+        <p>Loading your game…</p>
+      </section>
+    </main>
+    <footer class="footer">
+      <span>Good luck, have fun.</span>
+      <span>Super Housie · 1—90</span>
+    </footer>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
