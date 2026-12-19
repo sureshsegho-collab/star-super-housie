@@ -161,13 +161,17 @@ begin
     raise exception 'More than one game has this name and ticket number. Ask the admin to assign you a unique ticket number.';
   end if;
 
-  select g, t
-  into v_game, v_ticket
-  from public.games g
-  join public.tickets t on t.game_id = g.id
+  select t.*
+  into v_ticket
+  from public.tickets t
   where t.ticket_number = p_ticket_number
     and lower(trim(t.player_name)) = lower(trim(p_player_name))
   limit 1;
+
+  select g.*
+  into v_game
+  from public.games g
+  where g.id = v_ticket.game_id;
 
   return jsonb_build_object(
     'game', jsonb_build_object(
