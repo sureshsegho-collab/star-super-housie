@@ -480,13 +480,18 @@ async function handleSubmit(event) {
     }
     if (form.dataset.form === "assign-ticket") {
       const ticket = {
-        game_id: state.game.id,
         ticket_number: Number(values.ticket_number),
         player_name: values.player_name.trim(),
         numbers: generateTicket(),
       };
-      const { error } = await state.supabase.from("tickets").insert(ticket);
+      const { data, error } = await state.supabase.rpc("assign_housie_ticket", {
+        p_game_id: state.game.id,
+        p_ticket_number: ticket.ticket_number,
+        p_player_name: ticket.player_name,
+        p_numbers: ticket.numbers,
+      });
       if (error) throw error;
+      if (!data?.id) throw new Error("The ticket was not created. Please verify the Supabase repair script is installed.");
       await loadGameData();
       showToast(`Ticket #${ticket.ticket_number} assigned to ${ticket.player_name}.`);
     }

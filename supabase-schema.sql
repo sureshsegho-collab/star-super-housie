@@ -230,7 +230,9 @@ declare
   v_row integer;
   v_required integer;
   v_order integer;
-  v_ticket public.tickets%rowtype;
+  v_ticket_id uuid;
+  v_ticket_number integer;
+  v_ticket_name text;
 begin
   foreach v_category in array array['early_five', 'top_line', 'middle_line', 'bottom_line', 'full_house']
   loop
@@ -250,8 +252,9 @@ begin
       else 5
     end;
 
-    select t
-    into v_ticket
+    select t.id, t.ticket_number, t.player_name,
+           public.max_called_order(t.game_id, t.numbers, v_row)
+    into v_ticket_id, v_ticket_number, v_ticket_name, v_order
     from public.tickets t
     where t.game_id = new.game_id
       and public.called_count(t.game_id, t.numbers, v_row) >= v_required
@@ -259,10 +262,8 @@ begin
     limit 1;
 
     if found then
-      select public.max_called_order(v_ticket.game_id, v_ticket.numbers, v_row)
-      into v_order;
       insert into public.winners(game_id, category, ticket_id, winner_name, ticket_number, called_at_order)
-      values (new.game_id, v_category, v_ticket.id, v_ticket.player_name, v_ticket.ticket_number, v_order)
+      values (new.game_id, v_category, v_ticket_id, v_ticket_name, v_ticket_number, v_order)
       on conflict (game_id, category) do nothing;
     end if;
   end loop;
@@ -339,6 +340,65 @@ $$;
 
 revoke all on function public.draw_next_number(uuid) from public;
 grant execute on function public.draw_next_number(uuid) to authenticated;
+
+create or replace function public.assign_housie_ticket(
+  p_game_id uuid,
+  p_ticket_number integer,
+  p_player_name text,
+  p_numbers jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_game public.games%rowtype;
+  v_ticket public.tickets%rowtype;
+begin
+  if not public.is_housie_admin() then
+    raise exception 'Only an authorized administrator can assign tickets.';
+  end if;
+
+  select * into v_game
+  from public.games
+  where id = p_game_id and created_by = auth.uid();
+
+  if not found then
+    raise exception 'Game not found or it belongs to another administrator.';
+  end if;
+
+  if p_ticket_number is null or p_ticket_number < 1 or p_ticket_number > 99999 then
+    raise exception 'Ticket number must be between 1 and 99999.';
+  end if;
+
+  if p_player_name is null or char_length(trim(p_player_name)) < 1 or char_length(trim(p_player_name)) > 60 then
+    raise exception 'Player name must contain between 1 and 60 characters.';
+  end if;
+
+  if jsonb_typeof(p_numbers) <> 'array' or jsonb_array_length(p_numbers) <> 3 then
+    raise exception 'Invalid ticket layout.';
+  end if;
+
+  insert into public.tickets(game_id, ticket_number, player_name, numbers)
+  values (p_game_id, p_ticket_number, trim(p_player_name), p_numbers)
+  returning * into v_ticket;
+
+  return jsonb_build_object(
+    'id', v_ticket.id,
+    'game_id', v_ticket.game_id,
+    'ticket_number', v_ticket.ticket_number,
+    'player_name', v_ticket.player_name,
+    'numbers', v_ticket.numbers
+  );
+exception
+  when unique_violation then
+    raise exception 'Ticket number % is already assigned in this room.', p_ticket_number;
+end;
+$$;
+
+revoke all on function public.assign_housie_ticket(uuid, integer, text, jsonb) from public;
+grant execute on function public.assign_housie_ticket(uuid, integer, text, jsonb) to authenticated;
 
 -- Supabase Realtime needs these tables in the publication for connected clients.
 do $$
