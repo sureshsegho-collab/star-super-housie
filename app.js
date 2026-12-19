@@ -85,10 +85,6 @@ function renderHome() {
       </div>
       <form class="form-grid" data-form="player-login">
         <div class="field">
-          <label for="room-code">Room code</label>
-          <input id="room-code" name="room_code" placeholder="e.g. SUN482" maxlength="10" autocomplete="off" required />
-        </div>
-        <div class="field">
           <label for="player-name">Your name</label>
           <input id="player-name" name="player_name" placeholder="Name assigned by the admin" maxlength="60" autocomplete="name" required />
         </div>
@@ -98,7 +94,7 @@ function renderHome() {
         </div>
         <button class="button primary full" type="submit">Enter the game <span aria-hidden="true">→</span></button>
       </form>
-      <p class="helper-text">Your admin will share your room code, name, and ticket number.</p>
+      <p class="helper-text">Use the exact name and ticket number assigned by your admin. If they match more than one game, ask your admin for a unique ticket number.</p>
     </section>
     <div class="feature-row">
       <span><b class="feature-dot">●</b> Live number calls</span>
@@ -128,11 +124,12 @@ function renderAdminLogin(message = "") {
     </div>
     <div class="admin-layout single">
       <section class="panel" style="max-width:470px">
-        <div class="section-title"><h2>Administrator sign in</h2><span class="tag">Email link</span></div>
-        <p class="panel-subtitle">Only the two authorized administrator email addresses can manage games. We will email you a secure, passwordless sign-in link.</p>
+        <div class="section-title"><h2>Administrator sign in</h2><span class="tag">Email + password</span></div>
+        <p class="panel-subtitle">Only the two authorized administrator email addresses can manage games. Sign in with the password configured for your admin account.</p>
         <form class="form-grid" data-form="admin-login">
           <div class="field"><label for="admin-email">Administrator email</label><input id="admin-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required /></div>
-          <button class="button primary full" type="submit">Send sign-in link <span aria-hidden="true">→</span></button>
+          <div class="field"><label for="admin-password">Password</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required /></div>
+          <button class="button primary full" type="submit">Sign in <span aria-hidden="true">→</span></button>
         </form>
         ${message ? `<p class="helper-text">${escapeHtml(message)}</p>` : ""}
       </section>
@@ -448,7 +445,6 @@ async function handleSubmit(event) {
   try {
     if (form.dataset.form === "player-login") {
       const { data, error } = await state.supabase.rpc("player_ticket", {
-        p_room_code: values.room_code.trim().toUpperCase(),
         p_player_name: values.player_name.trim(),
         p_ticket_number: Number(values.ticket_number),
       });
@@ -459,12 +455,19 @@ async function handleSubmit(event) {
     if (form.dataset.form === "admin-login") {
       const email = values.email.trim().toLowerCase();
       if (!ADMIN_EMAILS.has(email)) throw new Error("This email is not on the administrator allowlist.");
-      const { error } = await state.supabase.auth.signInWithOtp({
+      const { data, error } = await state.supabase.auth.signInWithPassword({
         email,
-        options: { emailRedirectTo: window.location.href.split("#")[0] },
+        password: values.password,
       });
       if (error) throw error;
-      renderAdminLogin("Sign-in link sent. Check your email, then return to this page.");
+      state.session = data.session;
+      if (!isAdmin(data.session)) {
+        await state.supabase.auth.signOut();
+        state.session = null;
+        throw new Error("This account does not have administrator access.");
+      }
+      await loadAdminGames();
+      renderAdminHome();
     }
     if (form.dataset.form === "create-game") {
       const { data, error } = await state.supabase.from("games").insert({

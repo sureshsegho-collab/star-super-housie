@@ -134,8 +134,9 @@ grant insert, update, delete on public.games to authenticated;
 grant select, insert, update, delete on public.tickets to authenticated;
 grant insert on public.called_numbers to authenticated;
 
+drop function if exists public.player_ticket(text, text, integer);
+
 create or replace function public.player_ticket(
-  p_room_code text,
   p_player_name text,
   p_ticket_number integer
 )
@@ -147,24 +148,26 @@ as $$
 declare
   v_game public.games%rowtype;
   v_ticket public.tickets%rowtype;
+  v_match_count integer;
 begin
-  select * into v_game
-  from public.games
-  where upper(room_code) = upper(trim(p_room_code));
+  select count(*) into v_match_count
+  from public.tickets t
+  where t.ticket_number = p_ticket_number
+    and lower(trim(t.player_name)) = lower(trim(p_player_name));
 
-  if not found then
-    raise exception 'Room code, player name, or ticket number is incorrect.';
+  if v_match_count = 0 then
+    raise exception 'Player name or ticket number is incorrect.';
+  elsif v_match_count > 1 then
+    raise exception 'More than one game has this name and ticket number. Ask the admin to assign you a unique ticket number.';
   end if;
 
-  select * into v_ticket
-  from public.tickets
-  where game_id = v_game.id
-    and ticket_number = p_ticket_number
-    and lower(trim(player_name)) = lower(trim(p_player_name));
-
-  if not found then
-    raise exception 'Room code, player name, or ticket number is incorrect.';
-  end if;
+  select g, t
+  into v_game, v_ticket
+  from public.games g
+  join public.tickets t on t.game_id = g.id
+  where t.ticket_number = p_ticket_number
+    and lower(trim(t.player_name)) = lower(trim(p_player_name))
+  limit 1;
 
   return jsonb_build_object(
     'game', jsonb_build_object(
@@ -184,8 +187,8 @@ begin
 end;
 $$;
 
-revoke all on function public.player_ticket(text, text, integer) from public;
-grant execute on function public.player_ticket(text, text, integer) to anon, authenticated;
+revoke all on function public.player_ticket(text, integer) from public;
+grant execute on function public.player_ticket(text, integer) to anon, authenticated;
 
 create or replace function public.called_count(p_game_id uuid, p_numbers jsonb, p_row integer default null)
 returns integer
