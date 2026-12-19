@@ -81,7 +81,11 @@ create policy "Admins update games" on public.games
 
 drop policy if exists "Admins delete games" on public.games;
 create policy "Admins delete games" on public.games
-  for delete to authenticated using (public.is_housie_admin() and created_by = auth.uid());
+  for delete to authenticated using (
+    public.is_housie_admin()
+    and created_by = auth.uid()
+    and status = 'finished'
+  );
 
 drop policy if exists "Admins read tickets" on public.tickets;
 create policy "Admins read tickets" on public.tickets

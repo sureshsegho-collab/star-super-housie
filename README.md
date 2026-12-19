@@ -9,6 +9,7 @@ A mobile-friendly online Tambola/Housie game. The static website is free to host
 - Administrators create rooms, assign ticket numbers and names, and generate unique 1–90 tickets.
 - Automatic number calling with a configurable interval; players see calls and winners update live.
 - Automatic Early Five, Top Line, Middle Line, Bottom Line, and Full House winner selection. There is no claim button.
+- Administrators can permanently delete completed game history; players cannot delete games or their history.
 - Only `sureshsegho@gmail.com` and `mamapobo933@gmail.com` can administer games.
 
 ## Supabase setup

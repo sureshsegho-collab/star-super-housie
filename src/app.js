@@ -159,7 +159,7 @@ function renderAdminHome() {
     ? state.games.map((game) => `
       <div class="data-row">
         <div><strong>${escapeHtml(game.title)}</strong><small>Room ${escapeHtml(game.room_code)} · ${game.draw_interval_seconds}s calls</small></div>
-        <div style="display:flex;align-items:center;gap:10px">${gameTag(game.status)}<button class="button secondary" type="button" data-action="open-game" data-id="${escapeHtml(game.id)}">Manage</button></div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${gameTag(game.status)}<button class="button secondary" type="button" data-action="open-game" data-id="${escapeHtml(game.id)}">Manage</button>${game.status === "finished" ? `<button class="button danger" type="button" data-action="delete-game" data-id="${escapeHtml(game.id)}" data-title="${escapeHtml(game.title)}">Delete history</button>` : ""}</div>
       </div>`).join("")
     : `<div class="empty-state">No games yet. Create your first room to get started.</div>`;
   setPage(
@@ -286,7 +286,7 @@ function renderAdminGame() {
     ? `<button class="button danger" type="button" data-action="pause-game">Pause calling</button>`
     : game.status === "waiting"
       ? `<button class="button gold" type="button" data-action="start-game">Start automatic calling</button>`
-      : `<span class="tag finished">All 90 numbers called</span>`;
+      : `<span class="tag finished">All 90 numbers called</span><button class="button danger" type="button" data-action="delete-game" data-id="${escapeHtml(game.id)}" data-title="${escapeHtml(game.title)}">Delete history</button>`;
   const ticketForm = game.status === "finished"
     ? ""
     : `<form class="ticket-entry" data-form="assign-ticket">
@@ -361,6 +361,14 @@ async function loadGameData() {
     state.supabase.from("called_numbers").select("number, order_index, drawn_at").eq("game_id", gameId).order("order_index"),
     state.supabase.from("winners").select("category, ticket_id, winner_name, ticket_number, called_at_order").eq("game_id", gameId).order("created_at"),
   ]);
+  if (gameResult.error?.code === "PGRST116" && state.route === "player-game") {
+    clearSubscriptions();
+    state.game = null;
+    state.playerTicket = null;
+    renderHome();
+    showToast("This game has been deleted by the admin.");
+    return;
+  }
   if (gameResult.error) throw gameResult.error;
   if (callsResult.error) throw callsResult.error;
   if (winnersResult.error) throw winnersResult.error;
@@ -524,6 +532,30 @@ async function handleAction(button) {
       const game = state.games.find((item) => item.id === button.dataset.id);
       if (!game) throw new Error("That game could not be found.");
       await openGame(game, "admin-game");
+    }
+    if (action === "delete-game") {
+      const game = state.games.find((item) => item.id === button.dataset.id) ?? state.game;
+      if (!game || game.status !== "finished") {
+        throw new Error("Only completed games can be deleted.");
+      }
+      const confirmed = window.confirm(
+        `Permanently delete "${game.title}" and its tickets, called numbers, and winners? Players will no longer be able to enter this game.`,
+      );
+      if (!confirmed) return;
+      const { data, error } = await state.supabase
+        .from("games")
+        .delete()
+        .eq("id", game.id)
+        .select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Game history was not deleted. Confirm the game is completed and you are signed in as its admin.");
+      if (state.game?.id === game.id) {
+        clearSubscriptions();
+        state.game = null;
+      }
+      await loadAdminGames();
+      renderAdminHome();
+      showToast("Completed game history deleted.");
     }
     if (action === "sign-out") {
       clearSubscriptions();
