@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { generateTicket } from "../ticket-generator.mjs";
+import { generateTicket } from "../src/ticket-generator.mjs";
 
 test("generates valid standard 3-by-9 Tambola tickets", () => {
   for (let run = 0; run < 250; run += 1) {
