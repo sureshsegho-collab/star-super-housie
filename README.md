@@ -17,22 +17,31 @@ A mobile-friendly online Tambola/Housie game. The static website is free to host
 2. In **SQL Editor**, run the complete contents of [`supabase-schema.sql`](./supabase-schema.sql).
 3. In **Authentication → URL Configuration**, set the site URL to your deployed website URL. Add your local URL (for example `http://localhost:8000`) to the redirect URL allowlist while developing.
 4. In **Authentication → Providers → Email**, enable email sign-in. The two administrator addresses must be able to receive the sign-in link.
-5. Copy the project URL and the **anon/public** key from **Project Settings → API** into [`config.js`](./config.js). The anon key is intended for browser use; never put a `service_role` key in this website.
+5. Copy the project URL and the **anon/public** key from **Project Settings → API** into [`public/config.js`](./public/config.js). The anon key is intended for browser use; never put a `service_role` key in this website.
 6. Serve the repository root with any static web server, or publish it with GitHub Pages. No build step or npm dependencies are required.
 
 The database enforces the administrator email allowlist as well as the UI check. Player ticket lookups return only the ticket matching the submitted room, name, and number. Keep the Supabase project on its free tier and review its usage limits before hosting a large event.
 
 ## Local preview
 
-After adding the Supabase URL and anon key to `config.js`, run:
+After adding the Supabase URL and anon key to `config.js`, install dependencies and start Vite:
 
 ```sh
-python3 -m http.server 8000
+npm install
+npm run dev
 ```
 
-Open `http://localhost:8000`. Admin sign-in uses a passwordless email link.
+Open the local URL shown by Vite. Admin sign-in uses a passwordless email link.
 
-Run the ticket-generator tests with `node --test tests/*.test.mjs`.
+To build a production copy:
+
+```sh
+npm run build
+```
+
+Deploy the contents of `dist/` for static hosting. GitHub Pages can build this project through an Actions workflow included with the repository.
+
+Run the tests with `npm test`.
 
 ## Notes
 

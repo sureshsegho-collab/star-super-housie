@@ -11,7 +11,7 @@
   --gold: #f7c96c;
   --green: #6de0ae;
   --danger: #ff8e9a;
-  font-family: "DM Sans", sans-serif;
+  font-family: "Segoe UI", Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
   font-synthesis: none;

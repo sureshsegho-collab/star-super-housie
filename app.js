@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "@supabase/supabase-js";
 import { generateTicket } from "./ticket-generator.mjs";
 
 const ADMIN_EMAILS = new Set(["sureshsegho@gmail.com", "mamapobo933@gmail.com"]);
