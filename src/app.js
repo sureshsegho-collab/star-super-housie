@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { generateTicket } from "./ticket-generator.mjs";
 import { getTicketAvailability } from "./ticket-availability.mjs";
+import { formatCountdown } from "./countdown.mjs";
 
 const ADMIN_EMAILS = new Set(["sureshsegho@gmail.com", "mamapobo933@gmail.com"]);
 const CATEGORIES = [
@@ -20,8 +21,8 @@ const state = {
   games: [],
   publicGames: [],
   selectedPublicGameId: null,
-  selectedTicketNumber: null,
   availabilityTimer: null,
+  countdownTimer: null,
   tickets: [],
   called: [],
   winners: [],
@@ -83,24 +84,21 @@ function renderHome() {
       const ticketStatuses = getTicketAvailability(game.ticket_limit, game.sold_ticket_numbers);
       return `<section class="panel public-room ${selectedRoom ? "selected-room" : ""}">
         <div class="section-title">
-          <div><h2>${escapeHtml(game.title)}</h2><p class="room-meta">Room ${escapeHtml(game.room_code)} · Starts ${escapeHtml(formatScheduledStart(game.scheduled_at))} · ${game.sold_ticket_numbers.length}/${game.ticket_limit} tickets assigned</p></div>
+          <div><h2>${escapeHtml(game.title)}</h2><p class="room-meta">Room ${escapeHtml(game.room_code)} · Starts ${escapeHtml(formatScheduledStart(game.scheduled_at))} · ${game.sold_ticket_numbers.length}/${game.ticket_limit} assigned</p></div>
           ${gameTag(game.status)}
         </div>
-        <p class="panel-subtitle">Choose your assigned ticket to log in. Available tickets need to be assigned by the admin first.</p>
+        <p class="room-countdown"><span data-countdown="${escapeHtml(game.scheduled_at)}" data-game-status="${escapeHtml(game.status)}"></span></p>
         <div class="ticket-availability" aria-label="Ticket availability for room ${escapeHtml(game.room_code)}">
           ${ticketStatuses.map(({ number, sold }) => {
-            const selected = selectedRoom && state.selectedTicketNumber === number;
-            return `<button class="availability-cell ${sold ? "sold" : "available"} ${selected ? "selected" : ""}" type="button" data-action="select-player-ticket" data-game-id="${escapeHtml(game.id)}" data-ticket-number="${number}" aria-label="Ticket ${number}: ${sold ? "assigned" : "available"}">${number}</button>`;
+            return `<span class="availability-cell ${sold ? "sold" : "available"}" aria-label="Ticket ${number}: ${sold ? "assigned" : "available"}">${number}</span>`;
           }).join("")}
         </div>
         <div class="availability-legend"><span><i class="available-key"></i> Available</span><span><i class="sold-key"></i> Sold out</span></div>
+        <button class="button ${selectedRoom ? "gold" : "secondary"} select-room-button" type="button" data-action="select-player-room" data-game-id="${escapeHtml(game.id)}">${selectedRoom ? "Selected room" : "Choose this room"}</button>
       </section>`;
     }).join("")
     : `<section class="panel empty-state">No open game rooms right now. Please check again later.</section>`;
   const selectedGame = state.publicGames.find((game) => game.id === state.selectedPublicGameId);
-  const selectedTicketIsAssigned = selectedGame
-    && state.selectedTicketNumber
-    && selectedGame.sold_ticket_numbers.includes(state.selectedTicketNumber);
   app.innerHTML = `
     <section class="hero">
       <div class="eyebrow">The classic game, together</div>
@@ -114,20 +112,21 @@ function renderHome() {
       </div>
       <div class="public-room-list">${rooms}</div>
       <form class="form-grid player-join-form" data-form="player-login">
-        <div class="selected-ticket-note">${selectedTicketIsAssigned
-          ? `Assigned ticket selected: Room ${escapeHtml(selectedGame.room_code)} · Ticket #${state.selectedTicketNumber}`
-          : selectedGame && state.selectedTicketNumber
-            ? `Ticket #${state.selectedTicketNumber} is still available; ask the admin to assign it to your name first.`
-          : "Select an available ticket above to continue."}</div>
+        <div class="selected-ticket-note">${selectedGame
+          ? `Selected room: ${escapeHtml(selectedGame.title)} · Room ${escapeHtml(selectedGame.room_code)}`
+          : "Choose a room above, then enter your assigned name and ticket number."}</div>
         <input type="hidden" name="game_id" value="${escapeHtml(selectedGame?.id ?? "")}" />
-        <input type="hidden" name="ticket_number" value="${selectedTicketIsAssigned ? state.selectedTicketNumber : ""}" />
         <div class="field">
           <label for="player-name">Your name</label>
           <input id="player-name" name="player_name" placeholder="Name assigned by the admin" maxlength="60" autocomplete="name" required />
         </div>
-        <button class="button primary full" type="submit" ${selectedTicketIsAssigned ? "" : "disabled"}>Enter the game <span aria-hidden="true">→</span></button>
+        <div class="field">
+          <label for="player-ticket-number">Ticket number</label>
+          <input id="player-ticket-number" name="ticket_number" type="number" min="1" max="${selectedGame?.ticket_limit ?? 500}" placeholder="Your assigned ticket number" required />
+        </div>
+        <button class="button primary full" type="submit" ${selectedGame ? "" : "disabled"}>Enter the game <span aria-hidden="true">→</span></button>
       </form>
-      <p class="helper-text">Use the exact name and ticket number assigned by your admin. If they match more than one game, ask your admin for a unique ticket number.</p>
+      <p class="helper-text">Use the exact name and ticket number assigned by your admin. Available tickets must be assigned to you before you can enter.</p>
     </section>
     <div class="feature-row">
       <span><b class="feature-dot">●</b> Live number calls</span>
@@ -135,6 +134,8 @@ function renderHome() {
       <span><b class="feature-dot">●</b> No claim button</span>
     </div>
   `;
+  updateCountdowns();
+  ensureCountdownTimer();
 }
 
 function renderConfigError() {
@@ -153,21 +154,38 @@ async function refreshPublicGames() {
   if (error) throw error;
   const previousAvailability = JSON.stringify(state.publicGames);
   state.publicGames = data ?? [];
-  if (!state.publicGames.some((game) => game.id === state.selectedPublicGameId)) {
-    state.selectedPublicGameId = null;
-    state.selectedTicketNumber = null;
-  } else {
-    const selectedGame = state.publicGames.find((game) => game.id === state.selectedPublicGameId);
-    if (selectedGame.sold_ticket_numbers.includes(state.selectedTicketNumber)) {
-      state.selectedTicketNumber = null;
-    }
-  }
+  if (!state.publicGames.some((game) => game.id === state.selectedPublicGameId)) state.selectedPublicGameId = null;
   if (state.route === "home" && previousAvailability !== JSON.stringify(state.publicGames)) {
     const playerName = app.querySelector("#player-name")?.value ?? "";
+    const ticketNumber = app.querySelector("#player-ticket-number")?.value ?? "";
     renderHome();
     const nameInput = app.querySelector("#player-name");
+    const ticketInput = app.querySelector("#player-ticket-number");
     if (nameInput) nameInput.value = playerName;
+    if (ticketInput) ticketInput.value = ticketNumber;
   }
+}
+
+function updateCountdowns() {
+  app.querySelectorAll("[data-countdown]").forEach((element) => {
+    const status = element.dataset.gameStatus;
+    const scheduledAt = element.dataset.countdown;
+    if (status === "running") {
+      element.textContent = "Live now";
+      return;
+    }
+    if (Date.now() >= new Date(scheduledAt).getTime()) {
+      element.textContent = "Start time reached · waiting for admin";
+      return;
+    }
+    element.textContent = `Starts in ${formatCountdown(scheduledAt)}`;
+  });
+}
+
+function ensureCountdownTimer() {
+  updateCountdowns();
+  if (state.countdownTimer) return;
+  state.countdownTimer = setInterval(updateCountdowns, 1000);
 }
 
 function startAvailabilityRefresh() {
@@ -182,6 +200,7 @@ function startAvailabilityRefresh() {
 async function showPlayerHome() {
   clearSubscriptions();
   clearInterval(state.availabilityTimer);
+  ensureCountdownTimer();
   state.game = null;
   state.playerTicket = null;
   state.route = "home";
@@ -333,7 +352,7 @@ function renderPlayerGame() {
     `<div class="game-layout">
       <div class="game-main">
         <section class="current-call">
-          <div><small>${currentLabel}</small><h2>${state.game.status === "running" ? "Eyes on the board!" : state.game.status === "finished" ? "That's a wrap!" : "Get ready to play"}</h2><p>${currentText}</p></div>
+          <div><small>${currentLabel}</small><h2>${state.game.status === "running" ? "Eyes on the board!" : state.game.status === "finished" ? "That's a wrap!" : "Get ready to play"}</h2><p>${currentText}</p>${state.game.status === "waiting" ? `<p class="room-countdown"><span data-countdown="${escapeHtml(state.game.scheduled_at)}" data-game-status="${escapeHtml(state.game.status)}"></span></p>` : ""}</div>
           <div class="ball ${latest ? "" : "empty"}">${latest ? latest.number : "—"}</div>
         </section>
         ${ticketMarkup(ticket, state.called)}
@@ -358,6 +377,7 @@ function renderPlayerGame() {
     </div>`,
     `<button class="button secondary" type="button" data-action="leave-game">Leave game</button>`,
   );
+  ensureCountdownTimer();
 }
 
 function adminTicketRows() {
@@ -479,6 +499,10 @@ async function loadGameData() {
 
 async function openGame(game, route) {
   clearInterval(state.availabilityTimer);
+  if (route !== "player-game") {
+    clearInterval(state.countdownTimer);
+    state.countdownTimer = null;
+  }
   clearSubscriptions();
   state.game = game;
   state.route = route;
@@ -545,13 +569,19 @@ async function handleSubmit(event) {
   setLoading(true);
   try {
     if (form.dataset.form === "player-login") {
-      if (!values.game_id || !values.ticket_number) {
-        throw new Error("Choose an available ticket before joining.");
+      const selectedRoom = state.publicGames.find((game) => game.id === values.game_id);
+      const ticketNumber = Number(values.ticket_number);
+      if (!selectedRoom) throw new Error("Choose an open game room first.");
+      if (!Number.isInteger(ticketNumber) || ticketNumber < 1 || ticketNumber > selectedRoom.ticket_limit) {
+        throw new Error(`Ticket number must be between 1 and ${selectedRoom.ticket_limit}.`);
+      }
+      if (!selectedRoom.sold_ticket_numbers.includes(ticketNumber)) {
+        throw new Error("This ticket is still available. Ask the admin to assign it to your name first.");
       }
       const { data, error } = await state.supabase.rpc("player_ticket", {
         p_game_id: values.game_id,
         p_player_name: values.player_name.trim(),
-        p_ticket_number: Number(values.ticket_number),
+        p_ticket_number: ticketNumber,
       });
       if (error) throw error;
       state.playerTicket = data.ticket;
@@ -679,10 +709,15 @@ async function handleAction(button) {
       await navigator.clipboard.writeText(state.game.room_code);
       showToast("Room code copied.");
     }
-    if (action === "select-player-ticket") {
+    if (action === "select-player-room") {
+      const playerName = app.querySelector("#player-name")?.value ?? "";
+      const playerTicketNumber = app.querySelector("#player-ticket-number")?.value ?? "";
       state.selectedPublicGameId = button.dataset.gameId;
-      state.selectedTicketNumber = Number(button.dataset.ticketNumber);
       renderHome();
+      const nameInput = app.querySelector("#player-name");
+      const ticketInput = app.querySelector("#player-ticket-number");
+      if (nameInput) nameInput.value = playerName;
+      if (ticketInput) ticketInput.value = playerTicketNumber;
     }
     if (action === "refresh-availability") {
       await refreshPublicGames();

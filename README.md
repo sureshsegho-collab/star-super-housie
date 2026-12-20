@@ -6,7 +6,7 @@ A mobile-friendly online Tambola/Housie game. The static website is free to host
 
 - Separate player and administrator screens.
 - Players enter their assigned name and ticket number; no room code is needed.
-- Players can see open rooms and which ticket numbers are available or sold out before logging in.
+- Players can see a live countdown for each scheduled open room and which ticket numbers are available or sold out before logging in.
 - Administrators choose each new room's ticket capacity (1–500) and scheduled start date/time.
 - Players can see the scheduled local start time before joining; the admin still starts the game manually.
 - Administrators create rooms, assign ticket numbers and names, and generate unique 1–90 tickets.
@@ -24,7 +24,7 @@ A mobile-friendly online Tambola/Housie game. The static website is free to host
 5. Copy the project URL and the **anon/public** key from **Project Settings → API** into [`public/config.js`](./public/config.js). The anon key is intended for browser use; never put a `service_role` key in this website.
 6. Publish with GitHub Pages using the included Actions workflow, which installs dependencies and builds the site.
 
-The database enforces the administrator email allowlist as well as the UI check. Public availability only returns room details, ticket capacity, scheduled start time, and assigned ticket numbers—not player names or ticket layouts. Players can inspect all ticket statuses without logging in; an assigned player selects their ticket and enters their admin-assigned name. The room code is not entered in the login form. Availability refreshes automatically every 10 seconds. Scheduled times display in each viewer's local timezone and are informational; the admin must still press Start.
+The database enforces the administrator email allowlist as well as the UI check. Public availability only returns room details, ticket capacity, scheduled start time, and assigned ticket numbers—not player names or ticket layouts. Players can inspect all ticket statuses without logging in; an assigned player selects a room and enters their admin-assigned name and ticket number. The room code is not entered in the login form. Availability refreshes automatically every 10 seconds, and countdowns update every second. Scheduled times display in each viewer's local timezone and are informational; the admin must still press Start.
 
 ## Local preview
 
