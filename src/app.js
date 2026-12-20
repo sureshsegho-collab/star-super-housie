@@ -83,7 +83,7 @@ function renderHome() {
       const ticketStatuses = getTicketAvailability(game.ticket_limit, game.sold_ticket_numbers);
       return `<section class="panel public-room ${selectedRoom ? "selected-room" : ""}">
         <div class="section-title">
-          <div><h2>${escapeHtml(game.title)}</h2><p class="room-meta">Room ${escapeHtml(game.room_code)} · ${game.sold_ticket_numbers.length}/${game.ticket_limit} tickets assigned</p></div>
+          <div><h2>${escapeHtml(game.title)}</h2><p class="room-meta">Room ${escapeHtml(game.room_code)} · Starts ${escapeHtml(formatScheduledStart(game.scheduled_at))} · ${game.sold_ticket_numbers.length}/${game.ticket_limit} tickets assigned</p></div>
           ${gameTag(game.status)}
         </div>
         <p class="panel-subtitle">Choose your assigned ticket to log in. Available tickets need to be assigned by the admin first.</p>
@@ -222,10 +222,18 @@ function gameTag(status) {
   return `<span class="tag ${classes[status] ?? ""}">${labels[status] ?? escapeHtml(status)}</span>`;
 }
 
+function formatScheduledStart(value) {
+  if (!value) return "Start time not set";
+  return new Date(value).toLocaleString([], {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 async function loadAdminGames() {
   const { data, error } = await state.supabase
     .from("games")
-    .select("id, room_code, title, status, ticket_limit, draw_interval_seconds, created_at")
+    .select("id, room_code, title, status, ticket_limit, scheduled_at, draw_interval_seconds, created_at")
     .eq("created_by", state.session.user.id)
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -234,10 +242,13 @@ async function loadAdminGames() {
 
 function renderAdminHome() {
   state.route = "admin-home";
+  const localStartMinimum = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
   const rows = state.games.length
     ? state.games.map((game) => `
       <div class="data-row">
-        <div><strong>${escapeHtml(game.title)}</strong><small>Room ${escapeHtml(game.room_code)} · ${game.ticket_limit} tickets · ${game.draw_interval_seconds}s calls</small></div>
+        <div><strong>${escapeHtml(game.title)}</strong><small>Room ${escapeHtml(game.room_code)} · Starts ${escapeHtml(formatScheduledStart(game.scheduled_at))} · ${game.ticket_limit} tickets</small></div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${gameTag(game.status)}<button class="button secondary" type="button" data-action="open-game" data-id="${escapeHtml(game.id)}">Manage</button>${game.status === "finished" ? `<button class="button danger" type="button" data-action="delete-game" data-id="${escapeHtml(game.id)}" data-title="${escapeHtml(game.title)}">Delete history</button>` : ""}</div>
       </div>`).join("")
     : `<div class="empty-state">No games yet. Create your first room to get started.</div>`;
@@ -251,6 +262,7 @@ function renderAdminHome() {
         <form class="form-grid" data-form="create-game">
           <div class="field"><label for="game-title">Game name</label><input id="game-title" name="title" maxlength="60" value="Super Housie" required /></div>
           <div class="field"><label for="ticket-limit">Total tickets</label><input id="ticket-limit" name="ticket_limit" type="number" min="1" max="500" value="20" required /></div>
+          <div class="field"><label for="scheduled-at">Game start date and time</label><input id="scheduled-at" name="scheduled_at" type="datetime-local" min="${localStartMinimum}" required /></div>
           <div class="field"><label for="draw-interval">Automatic call interval</label><select id="draw-interval" name="interval"><option value="5">Every 5 seconds</option><option value="8" selected>Every 8 seconds</option><option value="12">Every 12 seconds</option><option value="20">Every 20 seconds</option></select></div>
           <button class="button gold full" type="submit">Create room <span aria-hidden="true">→</span></button>
         </form>
@@ -376,7 +388,7 @@ function renderAdminGame() {
       </form>`;
   setPage(
     escapeHtml(game.title),
-    `Admin controls · Room ${escapeHtml(game.room_code)} · ${state.session.user.email}`,
+    `Admin controls · Room ${escapeHtml(game.room_code)} · Starts ${escapeHtml(formatScheduledStart(game.scheduled_at))} · ${state.session.user.email}`,
     `<div class="stat-grid">
       <div class="stat-card"><small>Tickets assigned</small><strong>${state.tickets.length}<span class="muted">/${game.ticket_limit}</span></strong></div>
       <div class="stat-card"><small>Numbers called</small><strong>${state.called.length}<span class="muted">/90</span></strong></div>
@@ -563,11 +575,16 @@ async function handleSubmit(event) {
       renderAdminHome();
     }
     if (form.dataset.form === "create-game") {
+      const scheduledAt = new Date(values.scheduled_at);
+      if (Number.isNaN(scheduledAt.getTime()) || scheduledAt <= new Date()) {
+        throw new Error("Choose a future date and time for the game.");
+      }
       const { data, error } = await state.supabase.from("games").insert({
         room_code: makeRoomCode(),
         title: values.title.trim(),
         status: "waiting",
         ticket_limit: Number(values.ticket_limit),
+        scheduled_at: scheduledAt.toISOString(),
         draw_interval_seconds: Number(values.interval),
         created_by: state.session.user.id,
       }).select("*").single();

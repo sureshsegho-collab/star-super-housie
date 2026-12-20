@@ -19,6 +19,7 @@ create table if not exists public.games (
   title text not null default 'Super Housie',
   status text not null default 'waiting' check (status in ('waiting', 'running', 'finished')),
   ticket_limit integer not null default 90 check (ticket_limit between 1 and 500),
+  scheduled_at timestamptz,
   draw_interval_seconds integer not null default 8 check (draw_interval_seconds between 3 and 60),
   created_by uuid not null references auth.users(id) on delete cascade,
   created_at timestamptz not null default now(),
@@ -27,6 +28,8 @@ create table if not exists public.games (
 
 alter table public.games
   add column if not exists ticket_limit integer not null default 90;
+alter table public.games
+  add column if not exists scheduled_at timestamptz;
 
 do $$
 begin
@@ -114,17 +117,32 @@ drop policy if exists "Admins create tickets" on public.tickets;
 create policy "Admins create tickets" on public.tickets
   for insert to authenticated with check (
     public.is_housie_admin()
-    and exists (select 1 from public.games g where g.id = game_id and g.created_by = auth.uid())
+    and exists (
+      select 1 from public.games g
+      where g.id = game_id
+        and g.created_by = auth.uid()
+        and g.status <> 'finished'
+        and ticket_number <= g.ticket_limit
+    )
   );
 
 drop policy if exists "Admins update tickets" on public.tickets;
 create policy "Admins update tickets" on public.tickets
   for update to authenticated using (
     public.is_housie_admin()
-    and exists (select 1 from public.games g where g.id = game_id and g.created_by = auth.uid())
+    and exists (
+      select 1 from public.games g
+      where g.id = game_id and g.created_by = auth.uid() and g.status <> 'finished'
+    )
   ) with check (
     public.is_housie_admin()
-    and exists (select 1 from public.games g where g.id = game_id and g.created_by = auth.uid())
+    and exists (
+      select 1 from public.games g
+      where g.id = game_id
+        and g.created_by = auth.uid()
+        and g.status <> 'finished'
+        and ticket_number <= g.ticket_limit
+    )
   );
 
 drop policy if exists "Admins delete tickets" on public.tickets;
@@ -197,6 +215,7 @@ begin
       'room_code', v_game.room_code,
       'title', v_game.title,
       'status', v_game.status,
+      'scheduled_at', v_game.scheduled_at,
       'draw_interval_seconds', v_game.draw_interval_seconds
     ),
     'ticket', jsonb_build_object(
@@ -212,6 +231,7 @@ $$;
 revoke all on function public.player_ticket(uuid, text, integer) from public;
 grant execute on function public.player_ticket(uuid, text, integer) to anon, authenticated;
 
+drop function if exists public.public_game_availability();
 create or replace function public.public_game_availability()
 returns table (
   id uuid,
@@ -219,6 +239,7 @@ returns table (
   title text,
   status text,
   ticket_limit integer,
+  scheduled_at timestamptz,
   sold_ticket_numbers integer[]
 )
 language sql
@@ -226,7 +247,7 @@ stable
 security definer
 set search_path = public
 as $$
-  select g.id, g.room_code, g.title, g.status, g.ticket_limit,
+  select g.id, g.room_code, g.title, g.status, g.ticket_limit, g.scheduled_at,
          coalesce(
            array_agg(t.ticket_number order by t.ticket_number)
              filter (where t.ticket_number is not null),
@@ -235,7 +256,7 @@ as $$
   from public.games g
   left join public.tickets t on t.game_id = g.id
   where g.status in ('waiting', 'running')
-  group by g.id, g.room_code, g.title, g.status, g.ticket_limit, g.created_at
+  group by g.id, g.room_code, g.title, g.status, g.ticket_limit, g.scheduled_at, g.created_at
   order by g.created_at desc;
 $$;
 
