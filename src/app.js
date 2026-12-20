@@ -249,6 +249,13 @@ function formatScheduledStart(value) {
   });
 }
 
+function toLocalDateTimeValue(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 async function loadAdminGames() {
   const { data, error } = await state.supabase
     .from("games")
@@ -393,7 +400,15 @@ function adminTicketRows() {
 function renderAdminGame() {
   if (!state.game) return renderAdminHome();
   const game = state.game;
+  const localStartMinimum = toLocalDateTimeValue(new Date());
   const latest = state.called.at(-1);
+  const scheduleEditor = game.status === "waiting"
+    ? `<div class="divider"></div>
+       <form class="form-grid schedule-editor" data-form="update-schedule">
+         <div class="field"><label for="updated-scheduled-at">Scheduled start time</label><input id="updated-scheduled-at" name="scheduled_at" type="datetime-local" min="${localStartMinimum}" value="${toLocalDateTimeValue(game.scheduled_at)}" required /></div>
+         <button class="button secondary" type="submit">Update start time</button>
+       </form>`
+    : `<p class="helper-text">Start time can only be changed before the game starts.</p>`;
   const startControls = game.status === "running"
     ? `<button class="button danger" type="button" data-action="pause-game">Pause calling</button>`
     : game.status === "waiting"
@@ -426,6 +441,7 @@ function renderAdminGame() {
       <section class="panel">
         <div class="section-title"><h2>Live game control</h2>${gameTag(game.status)}</div>
         <p class="panel-subtitle">Numbers are drawn without repeats. Keep this page open while automatic calling is active.</p>
+        ${scheduleEditor}
         <div class="admin-controls"><div class="field"><label>Call interval</label><div class="stat-card"><strong>${game.draw_interval_seconds}s</strong></div></div>${startControls}</div>
         <div class="divider"></div>
         <div class="current-call" style="min-height:120px;padding:15px">
@@ -621,6 +637,22 @@ async function handleSubmit(event) {
       if (error) throw error;
       await openGame(data, "admin-game");
       showToast(`Room ${data.room_code} is ready.`);
+    }
+    if (form.dataset.form === "update-schedule") {
+      if (!state.game || state.game.status !== "waiting") {
+        throw new Error("The start time can only be changed before the game starts.");
+      }
+      const scheduledAt = new Date(values.scheduled_at);
+      if (Number.isNaN(scheduledAt.getTime()) || scheduledAt <= new Date()) {
+        throw new Error("Choose a future date and time for the game.");
+      }
+      const { error } = await state.supabase
+        .from("games")
+        .update({ scheduled_at: scheduledAt.toISOString() })
+        .eq("id", state.game.id);
+      if (error) throw error;
+      await loadGameData();
+      showToast("Game start time updated. Players' countdown will refresh shortly.");
     }
     if (form.dataset.form === "assign-ticket") {
       const ticket = {

@@ -374,6 +374,8 @@ h1, h2, h3 { font-family: "Outfit", sans-serif; }
 .admin-controls { display: flex; flex-wrap: wrap; gap: 9px; }
 .admin-controls .field { min-width: 150px; flex: 1; }
 .admin-controls .button { align-self: end; }
+.schedule-editor { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.schedule-editor .button { min-height: 45px; }
 .recent-calls { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
 .call-chip {
   display: grid;
@@ -542,6 +544,7 @@ h1, h2, h3 { font-family: "Outfit", sans-serif; }
   .form-grid.two { grid-template-columns: 1fr; }
   .ticket-entry { grid-template-columns: 0.7fr 1.3fr; }
   .ticket-entry .button { grid-column: 1 / -1; }
+  .schedule-editor { grid-template-columns: 1fr; }
   .current-call { min-height: 144px; padding: 16px; }
   .current-call h2 { font-size: 20px; }
   .ball { width: 88px; height: 88px; border-width: 6px; font-size: 34px; }

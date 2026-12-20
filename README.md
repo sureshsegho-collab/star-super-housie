@@ -8,6 +8,7 @@ A mobile-friendly online Tambola/Housie game. The static website is free to host
 - Players enter their assigned name and ticket number; no room code is needed.
 - Players can see a live countdown for each scheduled open room and which ticket numbers are available or sold out before logging in.
 - Administrators choose each new room's ticket capacity (1–500) and scheduled start date/time.
+- Administrators can change a room's scheduled time while it is waiting; the updated time refreshes on the player page.
 - Players can see the scheduled local start time before joining; the admin still starts the game manually.
 - Administrators create rooms, assign ticket numbers and names, and generate unique 1–90 tickets.
 - Automatic number calling with a configurable interval; players see calls and winners update live.
