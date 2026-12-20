@@ -18,11 +18,27 @@ create table if not exists public.games (
   room_code text not null unique,
   title text not null default 'Super Housie',
   status text not null default 'waiting' check (status in ('waiting', 'running', 'finished')),
+  ticket_limit integer not null default 90 check (ticket_limit between 1 and 500),
   draw_interval_seconds integer not null default 8 check (draw_interval_seconds between 3 and 60),
   created_by uuid not null references auth.users(id) on delete cascade,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.games
+  add column if not exists ticket_limit integer not null default 90;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'games_ticket_limit_check'
+      and conrelid = 'public.games'::regclass
+  ) then
+    alter table public.games
+      add constraint games_ticket_limit_check check (ticket_limit between 1 and 500);
+  end if;
+end $$;
 
 create table if not exists public.tickets (
   id uuid primary key default gen_random_uuid(),
@@ -139,8 +155,10 @@ grant select, insert, update, delete on public.tickets to authenticated;
 grant insert on public.called_numbers to authenticated;
 
 drop function if exists public.player_ticket(text, text, integer);
+drop function if exists public.player_ticket(text, integer);
 
 create or replace function public.player_ticket(
+  p_game_id uuid,
   p_player_name text,
   p_ticket_number integer
 )
@@ -152,30 +170,26 @@ as $$
 declare
   v_game public.games%rowtype;
   v_ticket public.tickets%rowtype;
-  v_match_count integer;
 begin
-  select count(*) into v_match_count
-  from public.tickets t
-  where t.ticket_number = p_ticket_number
-    and lower(trim(t.player_name)) = lower(trim(p_player_name));
+  select * into v_game
+  from public.games
+  where id = p_game_id and status in ('waiting', 'running');
 
-  if v_match_count = 0 then
-    raise exception 'Player name or ticket number is incorrect.';
-  elsif v_match_count > 1 then
-    raise exception 'More than one game has this name and ticket number. Ask the admin to assign you a unique ticket number.';
+  if not found then
+    raise exception 'This game is no longer available.';
   end if;
 
   select t.*
   into v_ticket
   from public.tickets t
-  where t.ticket_number = p_ticket_number
+  where t.game_id = p_game_id
+    and t.ticket_number = p_ticket_number
     and lower(trim(t.player_name)) = lower(trim(p_player_name))
   limit 1;
 
-  select g.*
-  into v_game
-  from public.games g
-  where g.id = v_ticket.game_id;
+  if not found then
+    raise exception 'Player name or ticket number is incorrect for the selected game.';
+  end if;
 
   return jsonb_build_object(
     'game', jsonb_build_object(
@@ -195,8 +209,38 @@ begin
 end;
 $$;
 
-revoke all on function public.player_ticket(text, integer) from public;
-grant execute on function public.player_ticket(text, integer) to anon, authenticated;
+revoke all on function public.player_ticket(uuid, text, integer) from public;
+grant execute on function public.player_ticket(uuid, text, integer) to anon, authenticated;
+
+create or replace function public.public_game_availability()
+returns table (
+  id uuid,
+  room_code text,
+  title text,
+  status text,
+  ticket_limit integer,
+  sold_ticket_numbers integer[]
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select g.id, g.room_code, g.title, g.status, g.ticket_limit,
+         coalesce(
+           array_agg(t.ticket_number order by t.ticket_number)
+             filter (where t.ticket_number is not null),
+           '{}'::integer[]
+         ) as sold_ticket_numbers
+  from public.games g
+  left join public.tickets t on t.game_id = g.id
+  where g.status in ('waiting', 'running')
+  group by g.id, g.room_code, g.title, g.status, g.ticket_limit, g.created_at
+  order by g.created_at desc;
+$$;
+
+revoke all on function public.public_game_availability() from public;
+grant execute on function public.public_game_availability() to anon, authenticated;
 
 create or replace function public.called_count(p_game_id uuid, p_numbers jsonb, p_row integer default null)
 returns integer
@@ -379,8 +423,12 @@ begin
     raise exception 'Game not found or it belongs to another administrator.';
   end if;
 
-  if p_ticket_number is null or p_ticket_number < 1 or p_ticket_number > 99999 then
-    raise exception 'Ticket number must be between 1 and 99999.';
+  if v_game.status = 'finished' then
+    raise exception 'Tickets cannot be assigned to a completed game.';
+  end if;
+
+  if p_ticket_number is null or p_ticket_number < 1 or p_ticket_number > v_game.ticket_limit then
+    raise exception 'Ticket number must be between 1 and % for this game.', v_game.ticket_limit;
   end if;
 
   if p_player_name is null or char_length(trim(p_player_name)) < 1 or char_length(trim(p_player_name)) > 60 then

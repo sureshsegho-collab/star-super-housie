@@ -263,6 +263,38 @@ h1, h2, h3 { font-family: "Outfit", sans-serif; }
 .page-title h1 { margin: 0 0 5px; font-size: clamp(27px, 4vw, 36px); letter-spacing: -0.04em; }
 .page-title p { margin: 0; color: var(--muted); font-size: 12px; }
 .panel { padding: 22px; border-radius: 15px; }
+.room-availability-panel { margin: 0 auto; }
+.room-meta { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+.public-room-list { display: grid; gap: 12px; max-height: 460px; overflow-y: auto; margin: 16px 0; }
+.public-room { padding: 16px; background: rgba(14, 15, 26, 0.62); box-shadow: none; }
+.public-room.selected-room { border-color: rgba(164, 138, 255, 0.42); }
+.ticket-availability { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 7px; }
+.availability-cell {
+  min-width: 0;
+  min-height: 36px;
+  border: 1px solid rgba(109, 224, 174, 0.22);
+  border-radius: 8px;
+  color: #b7f5d9;
+  background: rgba(109, 224, 174, 0.08);
+  cursor: pointer;
+  font: 600 11px "Outfit", sans-serif;
+}
+.availability-cell.available:hover { border-color: var(--green); background: rgba(109, 224, 174, 0.18); }
+.availability-cell.sold {
+  border-color: rgba(255, 255, 255, 0.05);
+  color: #6b6d80;
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+  text-decoration: line-through;
+}
+.availability-cell.sold:hover { border-color: rgba(164, 138, 255, 0.35); color: #aaa4c1; }
+.availability-cell.selected { border-color: var(--gold); color: #251b0c; background: var(--gold); }
+.availability-legend { display: flex; gap: 16px; margin-top: 11px; color: var(--muted); font-size: 10px; }
+.availability-legend span { display: inline-flex; gap: 6px; align-items: center; }
+.availability-legend i { width: 9px; height: 9px; border-radius: 3px; background: rgba(109, 224, 174, 0.72); }
+.availability-legend .sold-key { background: #525467; }
+.selected-ticket-note { padding: 10px 12px; border: 1px solid rgba(247, 201, 108, 0.18); border-radius: 9px; color: var(--gold); background: rgba(247, 201, 108, 0.05); font-size: 11px; }
+.player-join-form { max-width: 460px; }
 .panel h2 { margin-bottom: 5px; font-size: 19px; }
 .panel-subtitle { margin-bottom: 19px; color: var(--muted); font-size: 11px; line-height: 1.6; }
 .admin-layout { display: grid; grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.2fr); gap: 16px; }

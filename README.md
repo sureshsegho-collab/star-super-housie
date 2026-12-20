@@ -6,6 +6,8 @@ A mobile-friendly online Tambola/Housie game. The static website is free to host
 
 - Separate player and administrator screens.
 - Players enter their assigned name and ticket number; no room code is needed.
+- Players can see open rooms and which ticket numbers are available or sold out before logging in.
+- Administrators choose each new room's ticket capacity (1–500).
 - Administrators create rooms, assign ticket numbers and names, and generate unique 1–90 tickets.
 - Automatic number calling with a configurable interval; players see calls and winners update live.
 - Automatic Early Five, Top Line, Middle Line, Bottom Line, and Full House winner selection. There is no claim button.
@@ -15,13 +17,13 @@ A mobile-friendly online Tambola/Housie game. The static website is free to host
 ## Supabase setup
 
 1. Create a free project at [supabase.com](https://supabase.com/).
-2. In **SQL Editor**, run the complete contents of [`supabase-schema.sql`](./supabase-schema.sql).
+2. In **SQL Editor**, run the complete contents of [`supabase-schema.sql`](./supabase-schema.sql). When updating an existing project, run the entire latest file again so database functions and ticket capacity are updated.
 3. In **Authentication → URL Configuration**, set the site URL to your deployed website URL. Add your local URL (for example `http://localhost:8000`) to the redirect URL allowlist while developing.
 4. In **Authentication → Providers → Email**, enable email/password sign-in. In **Authentication → Users**, create or update accounts for the two administrator addresses and set a password for each.
 5. Copy the project URL and the **anon/public** key from **Project Settings → API** into [`public/config.js`](./public/config.js). The anon key is intended for browser use; never put a `service_role` key in this website.
 6. Publish with GitHub Pages using the included Actions workflow, which installs dependencies and builds the site.
 
-The database enforces the administrator email allowlist as well as the UI check. Player ticket lookup uses the assigned name and ticket number, and works only when that pair matches exactly one ticket across all games. If a pair matches multiple games, assign the player a unique ticket number. Keep the Supabase project on its free tier and review its usage limits before hosting a large event.
+The database enforces the administrator email allowlist as well as the UI check. Public availability only returns room details, ticket capacity, and assigned ticket numbers—not player names or ticket layouts. Players can inspect all ticket statuses without logging in; an assigned player selects their ticket and enters their admin-assigned name. The room code is not entered in the login form. Availability refreshes automatically every 10 seconds.
 
 ## Local preview
 
